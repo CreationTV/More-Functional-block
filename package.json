@@ -1,6 +1,6 @@
 {
   "name": "more-functional-block",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "private": true,
   "type": "module",
   "description": "More Functional block for Minecraft Bedrock 26.51 adds the Placer, Destroyer and Enhanced Crafter redstone machines.",

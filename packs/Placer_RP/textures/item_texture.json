@@ -10,6 +10,12 @@
     },
     "enhanced_crafter_icon": {
       "textures": "textures/items/enhanced_crafter_icon"
+    },
+    "ec_lock_icon": {
+      "textures": "textures/items/ec_lock_icon"
+    },
+    "ec_unlock_icon": {
+      "textures": "textures/items/ec_unlock_icon"
     }
   }
 }

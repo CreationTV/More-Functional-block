@@ -15,3 +15,7 @@ item.mineblyat:enhanced_crafter.name=Enhanced Crafter
 item.mineblyat:enhanced_crafter.description=A redstone crafting block that can lock a recipe and keep its templates. Incoming hoppers distribute ingredients evenly: fill empty slots first, then top up the matching stack with the least stock.
 tile.mineblyat:enhanced_crafter.name=Enhanced Crafter
 entity.mineblyat:enhanced_crafter.name=Enhanced Crafter
+item.mineblyat:ec_lock.name=Lock Enhanced Crafter
+item.mineblyat:ec_lock.description=Click to lock the current recipe and keep its nine templates.
+item.mineblyat:ec_unlock.name=Unlock Enhanced Crafter
+item.mineblyat:ec_unlock.description=Click to unlock and safely return the templates to the crafter.

@@ -45,6 +45,7 @@ const FAKE_SERVER_SOURCE = [
   "    copy._dynamic = new Map(this._dynamic); copy._hiddenNbt = this._hiddenNbt; copy._lockMode = this._lockMode;",
   "    return copy;",
   "  }",
+  "  setLore(lines) { this._lore = lines.slice(); }",
   "  getLore() { return this._lore.slice(); }",
   "  getRawLore() { return this._rawLore.slice(); }",
   "  getTags() { return this._tags.slice(); }",
@@ -75,7 +76,7 @@ const FAKE_SERVER_SOURCE = [
   "    this.location = { x, y, z }; this.dimension = dimension; this.redstone = 0;",
   "    this.states = { facing_direction: 0, toggle_bit: false, 'mineblyat:triggered': false, 'mineblyat:crafting': false };",
   "    this.dynamic = new Map();",
-  "    if (typeId === 'mineblyat:enhanced_crafter') this.container = new FakeContainer(18);",
+  "    if (typeId === 'mineblyat:enhanced_crafter') this.container = new FakeContainer(19);",
   "    else if (typeId === 'minecraft:hopper') this.container = new FakeContainer(5);",
   "    dimension.blocks.set(Math.floor(x) + ',' + Math.floor(y) + ',' + Math.floor(z), this);",
   "  }",
@@ -152,7 +153,11 @@ const FAKE_SERVER_SOURCE = [
   "  clearRun(id) { host.clearedRuns.push(id); },",
   "};",
   "const world = { beforeEvents: { playerInteractWithBlock: { subscribe(callback) { host.interactSubscribers.push(callback); return callback; } } } };",
-  "host.system = system;",
+  "system.runInterval = callback => {host.nativeTick = callback; return 1;};",
+  "world.afterEvents = Object.fromEntries(['blockContainerOpened', 'blockContainerClosed', 'entitySpawn'].map(name => [name, {subscribe(callback) { host[name] = callback; }}]));",
+  "world.getAllPlayers = () => host.players || [];",
+  "world.scoreboard = {getObjective(id) {return host.scores.get(id)}, addObjective(id) { const data = new Map(); const obj = {getScore: p=>data.get(p), setScore:(p,n)=>data.set(p,n)};host.scores.set(id,obj);return obj; }};",
+  "host.system = system; host.world = world;",
   "const ItemLockMode = Object.freeze({ none: 'none', inventory: 'inventory', slot: 'slot' });",
   "export { FakeItemStack as ItemStack, ItemLockMode, system, world };",
 ].join("\n");
@@ -800,4 +805,38 @@ test("registered runtime component exposes only callbacks declared by the instal
   for (const key of Object.keys(registeredComponent)) {
     assert.equal(typeof registeredComponent[key], "function");
   }
+});
+
+test("native bridge opens with a fresh heartbeat, reserves templates, unlocks and drops stale requests", () => {
+  host.resetWorld();
+  host.scores = new Map();
+  const block = host.createBlock("mineblyat:enhanced_crafter", "overworld", 8, 3, 0);
+  const p = host.createPlayer("overworld", 8.5, 3.5, 0.5);
+  Object.assign(p, { typeId: "minecraft:player", name: "Test", id: "P" });
+  host.players = [p];
+  const hb = host.world.scoreboard.addObjective("mfbctl_hb");
+  const req = host.world.scoreboard.addObjective("mfbctl_req");
+  const tick = (n: number) => { host.system.currentTick = n; host.nativeTick(); };
+  const open = () => host.blockContainerOpened({block,openSource:{entity:p}});
+  const slot = (index: number) => block.container.getItem(index);
+  hb.setScore(p, 60); req.setScore(p, 1); tick(1); open();
+  assert.equal(slot(18), undefined);
+  hb.setScore(p, 61); tick(20); open();
+  assert.equal(host.scores.get("mfbctl_bp").getScore(p), 61);
+  assert.equal(slot(18)?.typeId, "mineblyat:ec_lock");
+  block.container.setItem(0, stack("minecraft:oak_log", 4));
+  req.setScore(p, 2); tick(22);
+  assert.equal(slot(18)?.typeId, "mineblyat:ec_unlock");
+  assert.equal(slot(9)?.amount, 1);
+  assert.equal(slot(0)?.amount, 3);
+  req.setScore(p, 3); tick(23);
+  assert.equal(slot(0)?.amount, 4);
+  assert.equal(slot(9), undefined);
+  host.blockContainerClosed({block,closeSource:{entity:p}});
+  assert.equal(slot(18), undefined);
+  req.setScore(p,4); tick(24); open(); tick(25);
+  assert.equal(slot(9), undefined);
+  tick(66);
+  assert.equal(slot(18), undefined);
+  host.players = [];
 });

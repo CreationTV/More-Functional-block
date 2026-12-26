@@ -5,7 +5,7 @@
  * Minecraft Block/Container/ItemStack/UI objects into that core's contracts.
  * It is registered from the addon entry point during system startup.
  *
- * Proprietary code for More functional block 1.4.0; commercial use is prohibited.
+ * Proprietary code for More functional block 1.5.0; commercial use is prohibited.
  */
 
 import { ItemStack, system, world } from "@minecraft/server";
@@ -36,6 +36,17 @@ import type {
   CrafterSoundEvent,
   CrafterStackOps,
 } from "./crafter.js";
+import {
+  BRIDGE_CONFIRM_OBJECTIVE,
+  BRIDGE_HEARTBEAT_OBJECTIVE,
+  BRIDGE_REQUEST_OBJECTIVE,
+  CrafterBridge,
+  TECHNICAL_LOCK_ITEM,
+  TECHNICAL_SLOT,
+  TECHNICAL_UNLOCK_ITEM,
+  isTechnicalItemId,
+} from "./crafterBridge.js";
+import type { BridgeObjective } from "./crafterBridge.js";
 
 const RUNTIME_MARKER_KEY = "mineblyat:crafter_runtime";
 const FALLBACK_MARKER = "fallback";
@@ -82,6 +93,17 @@ interface RuntimeRecord {
 }
 
 const controllers = new Map<string, RuntimeRecord>();
+
+interface NativeSession {
+  player: Player;
+  record: RuntimeRecord;
+  target: UiTarget;
+  openedAtTick: number;
+}
+
+/** Players that actually have this crafter's native container open. */
+const nativeSessions = new Map<string, NativeSession>();
+let bridge: CrafterBridge<Player, BridgeObjective> | undefined;
 
 function messageOf(error: unknown): string {
   if (error instanceof Error) return error.message;
@@ -195,6 +217,95 @@ function wrapContainer(getContainer: () => Container | undefined): CrafterContai
       container.setItem(slot, stack);
     },
   };
+}
+
+/**
+ * The real block entity now has 19 slots. The 1.4 core and form only ever see
+ * the original 18 data slots; slot 18 is exclusively runtime-owned UI state.
+ */
+function wrapCrafterCoreContainer(getContainer: () => Container | undefined): CrafterContainer<MinecraftItemStack> {
+  const real = (): Container => {
+    const container = getContainer();
+    if (!container || container.isValid === false || container.size < 18) {
+      throw new Error("增强型合成器容器不可用");
+    }
+    return container;
+  };
+  return {
+    getSize(): number {
+      real();
+      return 18;
+    },
+    read(slot: number): MinecraftItemStack | undefined {
+      if (slot < 0 || slot >= 18) throw new Error("合成器槽位越界");
+      const stack = real().getItem(slot);
+      return stack === undefined ? undefined : stack.clone();
+    },
+    write(slot: number, stack: MinecraftItemStack | undefined): void {
+      if (slot < 0 || slot >= 18) throw new Error("合成器槽位越界");
+      real().setItem(slot, stack);
+    },
+  };
+}
+
+function buildControlStack(locked: boolean, preview: MinecraftItemStack | undefined): MinecraftItemStack {
+  const stack = new ItemStack(locked ? TECHNICAL_UNLOCK_ITEM : TECHNICAL_LOCK_ITEM, 1);
+  stack.nameTag = locked ? "§a解锁合成器" : "§e锁定合成器";
+  const previewText =
+    preview === undefined
+      ? "结果预览：当前没有有效配方"
+      : `结果预览：${preview.typeId} ×${preview.amount}`;
+  stack.setLore([
+    previewText,
+    locked ? "点击解锁并取回全部模板" : "点击锁定当前配方",
+  ]);
+  // Slot 18 must emit a Take request. The server plugin rejects the transfer.
+  return stack;
+}
+
+function controlStacksEqual(existing: MinecraftItemStack, desired: MinecraftItemStack): boolean {
+  if (existing.typeId !== desired.typeId || existing.amount !== 1) return false;
+  if (safeRead(() => existing.nameTag, undefined) !== desired.nameTag) return false;
+  const oldLore = safeRead(() => existing.getLore(), []);
+  const newLore = desired.getLore();
+  if (oldLore.length !== newLore.length) return false;
+  for (let index = 0; index < newLore.length; index += 1) {
+    if (oldLore[index] !== newLore[index]) return false;
+  }
+  return true;
+}
+
+/** Write (or refresh) slot 18 from current core state. Never touches real0..17. */
+function writeControlMarker(record: RuntimeRecord): boolean {
+  try {
+    if (!isRecordCurrent(record)) return false;
+    const container = getBlockContainer(record.block);
+    if (!container || container.size <= TECHNICAL_SLOT) return false;
+    const existing = container.getItem(TECHNICAL_SLOT);
+    // Never destroy an unrelated item placed by an external command/exploit.
+    if (existing !== undefined && !isTechnicalItemId(existing.typeId)) return false;
+    const view = record.core.buildView();
+    const desired = buildControlStack(view.locked, view.result);
+    if (existing !== undefined && controlStacksEqual(existing, desired)) return true;
+    container.setItem(TECHNICAL_SLOT, desired);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Remove only our technical marker, leaving all data slots and other items intact. */
+function clearControlMarker(record: RuntimeRecord): void {
+  try {
+    const container = getBlockContainer(record.block);
+    if (!container || container.size <= TECHNICAL_SLOT) return;
+    const existing = container.getItem(TECHNICAL_SLOT);
+    if (existing !== undefined && isTechnicalItemId(existing.typeId)) {
+      container.setItem(TECHNICAL_SLOT, undefined);
+    }
+  } catch {
+    // The block/container may already be gone.
+  }
 }
 
 function getBlockMetadataStore(block: Block): CrafterMetadataStore {
@@ -627,7 +738,7 @@ function createRecord(block: Block, key: string, marker: string): RuntimeRecord 
     lastHopperTick: -HOPPER_INTERVAL_TICKS,
   } as RuntimeRecord;
 
-  const container = wrapContainer(() => getBlockContainer(record.block));
+  const container = wrapCrafterCoreContainer(() => getBlockContainer(record.block));
   const metadata = getBlockMetadataStore(record.block);
   record.core = new EnhancedCrafterCore<MinecraftItemStack>({
     container,
@@ -640,6 +751,10 @@ function createRecord(block: Block, key: string, marker: string): RuntimeRecord 
 
 function disposeRecord(record: RuntimeRecord): void {
   if (!record.active) return;
+  for (const [playerId, session] of nativeSessions) {
+    if (session.record === record) nativeSessions.delete(playerId);
+  }
+  clearControlMarker(record);
   record.active = false;
   if (record.runId !== undefined) {
     try {
@@ -1157,6 +1272,171 @@ export function openEnhancedCrafterUi(player: Player, block: Block): void {
 }
 
 /* -------------------------------------------------------------------------- */
+/* Native 19-slot protocol (v150): BP is the sole item writer                 */
+/* -------------------------------------------------------------------------- */
+
+function runtimePlayerId(player: Player): string {
+  const id = safeRead(() => player.id, "");
+  if (typeof id === "string" && id.length > 0) return id;
+  return safeRead(() => player.name, "");
+}
+
+function targetForRecord(record: RuntimeRecord): UiTarget | undefined {
+  try {
+    const block = record.block;
+    if (!block || block.isValid === false || block.typeId !== ENHANCED_CRAFTER_ID) return undefined;
+    const dimensionId = block.dimension.id;
+    if (typeof dimensionId !== "string") return undefined;
+    return {
+      key: record.key,
+      x: Math.floor(block.location.x),
+      y: Math.floor(block.location.y),
+      z: Math.floor(block.location.z),
+      dimensionId,
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+function playerHasNativeMode(player: Player): boolean {
+  return bridge !== undefined && safeRead(() => player.isValid, false) === true && bridge.isNativeActive(runtimePlayerId(player));
+}
+
+function sessionsForRecord(record: RuntimeRecord): NativeSession[] {
+  const result: NativeSession[] = [];
+  for (const session of nativeSessions.values()) if (session.record === record) result.push(session);
+  return result;
+}
+
+function dropPlayerNativeSessions(player: Player): void {
+  const id = runtimePlayerId(player);
+  const touched = new Set<RuntimeRecord>();
+  for (const [sessionId, session] of nativeSessions) {
+    if (sessionId !== id && runtimePlayerId(session.player) !== id) continue;
+    nativeSessions.delete(sessionId);
+    touched.add(session.record);
+  }
+  for (const record of touched) {
+    if (sessionsForRecord(record).length === 0) clearControlMarker(record);
+    else writeControlMarker(record);
+  }
+}
+
+function handleNativeOpened(block: Block, player: Player): void {
+  if (!block || block.typeId !== ENHANCED_CRAFTER_ID || !playerHasNativeMode(player)) return;
+  if (!playerIsAlive(player) || !playerCanUseCrafter(player)) return;
+  const record = ensureController(block);
+  if (!record || !isRecordCurrent(record)) return;
+  const target = targetForRecord(record);
+  if (!target || interactionDenial(record, player, target) !== undefined) return;
+  const id = runtimePlayerId(player);
+  if (!id) return;
+  nativeSessions.set(id, { player, record, target, openedAtTick: system.currentTick });
+  record.lastPlayer = player;
+  if (!writeControlMarker(record)) {
+    nativeSessions.delete(id);
+    if (sessionsForRecord(record).length === 0) clearControlMarker(record);
+    try {
+      player.sendMessage(`[${UI_TITLE}] 无法初始化 19 槽原生交互，请使用列表界面`);
+    } catch {
+      // Player may have disconnected.
+    }
+  }
+}
+
+function handleNativeClosed(block: Block, player: Player): void {
+  if (!block || !player) return;
+  let key: string;
+  try {
+    key = blockKey(block);
+  } catch {
+    return;
+  }
+  const id = runtimePlayerId(player);
+  const session = nativeSessions.get(id);
+  if (!session || session.record.key !== key) return;
+  nativeSessions.delete(id);
+  const record = session.record;
+  if (sessionsForRecord(record).length === 0) clearControlMarker(record);
+  else writeControlMarker(record);
+}
+
+/** Revalidate every open native session and keep the marker synchronized. */
+function sweepNativeSessions(): void {
+  const touched = new Set<RuntimeRecord>();
+  for (const [id, session] of nativeSessions) {
+    const denial = interactionDenial(session.record, session.player, session.target);
+    let stillOpen = bridge !== undefined && bridge.isNativeActive(id) && denial === undefined;
+    if (stillOpen) {
+      try {
+        const current = ensureController(session.record.block);
+        stillOpen = current === session.record && isRecordCurrent(session.record);
+      } catch {
+        stillOpen = false;
+      }
+    }
+    if (!stillOpen) {
+      nativeSessions.delete(id);
+      touched.add(session.record);
+    }
+  }
+  for (const record of touched) {
+    if (sessionsForRecord(record).length === 0) clearControlMarker(record);
+  }
+  const liveRecords = new Set<RuntimeRecord>();
+  for (const session of nativeSessions.values()) liveRecords.add(session.record);
+  for (const record of liveRecords) writeControlMarker(record);
+}
+
+function processNativeRequest(player: Player): void {
+  const id = runtimePlayerId(player);
+  const session = nativeSessions.get(id);
+  if (!session) return;
+  const { record, target, player: operator } = session;
+  const feedback = (message: string): void => {
+    try {
+      operator.sendMessage(`[${UI_TITLE}] ${message}`);
+    } catch {
+      // Disconnected players need no feedback.
+    }
+  };
+  if (bridge === undefined || !bridge.isNativeActive(id) || interactionDenial(record, operator, target) !== undefined) {
+    nativeSessions.delete(id);
+    if (sessionsForRecord(record).length === 0) clearControlMarker(record);
+    return;
+  }
+  record.lastPlayer = operator;
+  let wasLocked = false;
+  let result;
+  try {
+    wasLocked = record.core.buildView(playerInventoryAdapter(operator)).locked;
+    // lock() needs only the core container; unlock() uses this exact player's
+    // live inventory and the core's original transaction rollback rules.
+    result = record.core.applyAction(
+      wasLocked ? { kind: "unlock" } : { kind: "lock" },
+      playerInventoryAdapter(operator),
+    );
+  } catch (error) {
+    feedback(`操作失败：${messageOf(error)}`);
+    writeControlMarker(record);
+    return;
+  }
+  if (result.ok) {
+    if (!writeControlMarker(record)) {
+      // A later tick retries; never leak templates or roll back committed data.
+      feedback("状态已更新，按钮稍后自动刷新");
+    } else {
+      feedback(wasLocked ? "已解锁，模板已安全放回" : "已锁定当前配方");
+    }
+  } else {
+    feedback(result.error ?? "操作失败");
+    writeControlMarker(record);
+  }
+  syncBlockStates(record);
+}
+
+/* -------------------------------------------------------------------------- */
 /* Registration                                                               */
 /* -------------------------------------------------------------------------- */
 
@@ -1187,8 +1467,11 @@ export function registerEnhancedCrafter(): void {
       if (event.block.typeId !== ENHANCED_CRAFTER_ID) return;
       // Sneaking with an item keeps the normal placement/use path so a block
       // can still be placed against the crafter. Every other interaction opens
-      // the UI instead of leaking the native 18-slot container.
+      // the UI instead of leaking the native 19-slot container.
       if (event.player.isSneaking && event.itemStack !== undefined) return;
+      // Protocol v150: only a currently confirmed, open native session mode
+      // may pass through. Inactive/disabled/old plugins get the 1.4 form.
+      if (playerHasNativeMode(event.player)) return;
       event.cancel = true;
       if (!event.isFirstEvent) return;
       const player = event.player;
@@ -1206,4 +1489,65 @@ export function registerEnhancedCrafter(): void {
       enhancedCrafterComponent,
     );
   });
+  world.afterEvents.blockContainerOpened.subscribe((event) => {
+    try {
+      const source = event.openSource?.entity;
+      if (!source || source.typeId !== "minecraft:player") return;
+      handleNativeOpened(event.block, source as unknown as Player);
+    } catch {
+      // Container observation must never break unrelated openings.
+    }
+  });
+  world.afterEvents.blockContainerClosed.subscribe((event) => {
+    try {
+      const source = event.closeSource?.entity;
+      if (!source || source.typeId !== "minecraft:player") return;
+      handleNativeClosed(event.block, source as unknown as Player);
+    } catch {
+      // Closed blocks can already be invalid/unloaded.
+    }
+  });
+  // Technical items are never usable drops, including block-break remnants
+  // and items emitted by external commands/machines.
+  world.afterEvents.entitySpawn.subscribe((event) => {
+    try {
+      const entity = event.entity;
+      if (!entity || entity.typeId !== "minecraft:item") return;
+      const itemComponent = entity.getComponent("minecraft:item") as unknown as
+        | { itemStack?: MinecraftItemStack }
+        | undefined;
+      const stack = itemComponent?.itemStack;
+      if (stack && isTechnicalItemId(stack.typeId)) {
+        if (entity.isValid !== false) entity.remove();
+      }
+    } catch {
+      // Never let cleanup affect other item entities.
+    }
+  });
+  bridge = new CrafterBridge<Player, BridgeObjective>({
+    now: () => system.currentTick,
+    getPlayers: () => world.getAllPlayers(),
+    getObjective: (objectiveId) =>
+      world.scoreboard.getObjective(objectiveId) as unknown as BridgeObjective | undefined,
+    addObjective: (objectiveId, displayName) =>
+      world.scoreboard.addObjective(objectiveId, displayName) as unknown as BridgeObjective,
+    onModeChange: (player, native) => {
+      if (!native) dropPlayerNativeSessions(player);
+    },
+    onRequest: (player) => {
+      processNativeRequest(player);
+    },
+  });
+  system.runInterval(() => {
+    try {
+      bridge?.tick();
+    } catch {
+      // A scoreboard failure must not stop container safety cleanup.
+    }
+    try {
+      sweepNativeSessions();
+    } catch {
+      // Individual invalid blocks are handled by dispose/sweep on later ticks.
+    }
+  }, 1);
 }

@@ -15,3 +15,7 @@ item.mineblyat:enhanced_crafter.name=增强型合成器
 item.mineblyat:enhanced_crafter.description=可锁定配方并保留模板的红石合成器：相邻漏斗送入材料时会按库存均摊补充，先填满空位，再补入较少的同类堆叠。
 tile.mineblyat:enhanced_crafter.name=增强型合成器
 entity.mineblyat:enhanced_crafter.name=增强型合成器
+item.mineblyat:ec_lock.name=锁定合成器
+item.mineblyat:ec_lock.description=点击后锁定当前配方并保留九格模板。
+item.mineblyat:ec_unlock.name=解锁合成器
+item.mineblyat:ec_unlock.description=点击后解锁并将模板安全放回合成器。

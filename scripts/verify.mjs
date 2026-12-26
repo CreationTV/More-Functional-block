@@ -36,8 +36,8 @@ const CUSTOM_COMPONENT = "mineblyat:placer_logic";
 const CRAFTER_COMPONENT = "mineblyat:enhanced_crafter";
 const FACING = "minecraft:facing_direction";
 const FACES = ["north", "south", "east", "west", "up", "down"];
-const ADDON_VERSION = "1.4.0";
-const PACK_VERSION = [1, 4, 0];
+const ADDON_VERSION = "1.5.0";
+const PACK_VERSION = [1, 5, 0];
 const PROJECT_LICENSE = "PolyForm-Noncommercial-1.0.0";
 const REQUIRED_NOTICE = "Required Notice: Copyright (c) 2026 CreationTV";
 const PROJECT_LICENSE_SHA256 = "360e5c32b107ee54f313dfc827a560a58cd029317b0eb79d513b154061edc147";
@@ -474,7 +474,7 @@ check("Destroyer 方块复用共享包结构并声明自己的几何体、贴图
   assert.equal(blockTextures.size, 6, "each Destroyer face must have its own texture short-name");
 });
 
-check("Enhanced Crafter 方块使用独立纹理家族、18 格容器与三种状态模型臂", () => {
+check("Enhanced Crafter 方块使用独立纹理家族、19 格容器与三种状态模型臂", () => {
   const document = jsonDist(`${BP}/blocks/enhanced_crafter.json`);
   assert.deepEqual(Object.keys(document).sort(), ["format_version", "minecraft:block"]);
   assert.equal(document.format_version, "1.26.50");
@@ -522,7 +522,7 @@ check("Enhanced Crafter 方块使用独立纹理家族、18 格容器与三种�
   });
   assert.deepEqual(cc["minecraft:block_entity"], {
     dynamic_properties: true,
-    container: { slot_count: 18 },
+    container: { slot_count: 19 },
   });
   assert.deepEqual(cc["minecraft:destructible_by_mining"], {
     seconds_to_destroy: 2.25,
@@ -838,7 +838,7 @@ check("Destroyer 的物品、配方、掉落表、物品图标与中英文文本
   assert.equal(itemAtlas.texture_name, "atlas.items");
   assert.equal(itemAtlas.texture_data.placer_icon.textures, "textures/items/placer_icon");
   assert.equal(itemAtlas.texture_data.destroyer_icon.textures, "textures/items/destroyer_icon");
-  assert.deepEqual(Object.keys(itemAtlas.texture_data).sort(), ["destroyer_icon", "enhanced_crafter_icon", "placer_icon"]);
+  assert.deepEqual(Object.keys(itemAtlas.texture_data).sort(), ["destroyer_icon", "ec_lock_icon", "ec_unlock_icon", "enhanced_crafter_icon", "placer_icon"]);
   assert.ok(archiveNames.includes(`${RP}/textures/items/destroyer_icon.png`), "Destroyer item icon texture is not packed");
   assert.ok(archiveNames.includes(`${RP}/textures/items/placer_icon.png`), "original Placer item icon texture is not packed");
 
@@ -918,7 +918,7 @@ check("Enhanced Crafter 的物品、配方、掉落表、物品图标与中英�
   });
   const itemAtlas = jsonDist(`${RP}/textures/item_texture.json`);
   assert.equal(itemAtlas.texture_name, "atlas.items");
-  assert.deepEqual(Object.keys(itemAtlas.texture_data).sort(), ["destroyer_icon", "enhanced_crafter_icon", "placer_icon"]);
+  assert.deepEqual(Object.keys(itemAtlas.texture_data).sort(), ["destroyer_icon", "ec_lock_icon", "ec_unlock_icon", "enhanced_crafter_icon", "placer_icon"]);
   assert.deepEqual(itemAtlas.texture_data.enhanced_crafter_icon, { textures: "textures/items/enhanced_crafter_icon" });
   assert.ok(archiveNames.includes(`${RP}/textures/items/enhanced_crafter_icon.png`), "Enhanced Crafter item icon texture is not packed");
 
@@ -986,7 +986,7 @@ check("全部原创位图可解码、尺寸正确且不是空白图，含 Enhanc
     const png = PNG.sync.read(readFileSync(join(DIST, name)));
     let expected;
     if (name.endsWith("/pack_icon.png")) expected = [128, 128];
-    else if (name.includes("/textures/blocks/")) expected = [16, 16];
+    else if (name.includes("/textures/blocks/") || name.endsWith("/ec_lock_icon.png") || name.endsWith("/ec_unlock_icon.png")) expected = [16, 16];
     else if (name.startsWith(uiPrefix)) expected = CRAFTER_UI_TEXTURES[name.slice(uiPrefix.length)];
     else expected = [32, 32];
     assert.deepEqual([png.width, png.height], expected, name);
@@ -1001,9 +1001,19 @@ check("全部原创位图可解码、尺寸正确且不是空白图，含 Enhanc
 
 check("Enhanced Crafter 自定义 UI 定义可解析且引用的贴图全部随包交付", () => {
   const defs = jsonDist(`${RP}/ui/_ui_defs.json`);
-  assert.deepEqual(defs, { ui_defs: ["ui/mfb_crafter_ui.json"] }, "the resource pack must include the Enhanced Crafter UI definition");
+  assert.deepEqual(defs, { ui_defs: ["ui/mfb_crafter_ui.json","ui/mfb_crafter_v3.json","ui/mfb_crafter_v3_route.json"] }, "the resource pack must include the Enhanced Crafter UI definition");
   assert.ok(archiveNames.includes(`${RP}/ui/mfb_crafter_ui.json`), "mfb_crafter_ui.json is not packed");
-  const ui = jsonDist(`${RP}/ui/mfb_crafter_ui.json`);
+  const grid = jsonDist(RP + "/ui/mfb_crafter_v3.json");
+  assert.deepEqual(grid.production_grid.grid_dimensions, [3,3]);
+  assert.equal(grid.production_grid.maximum_grid_items,9);
+  assert.equal(grid.production_grid.collection_name,"container_items");
+  assert.equal(grid.lock_slot.controls[0]["lock_slot_18@common.container_item"].collection_index,18);
+  assert.equal(jsonDist(RP + "/ui/mfb_crafter_v3_route.json").namespace,"data_driven_container");
+  for (const id of ["ec_lock","ec_unlock"]) {
+    assert.equal(jsonDist(BP + "/items/" + id + ".json")["minecraft:item"].description.identifier,"mineblyat:" + id);
+    assert.ok(archiveNames.includes(RP + "/textures/items/" + id + "_icon.png"));
+  }
+  const ui = jsonDist(RP + "/ui/mfb_crafter_ui.json");
   assert.equal(ui.namespace, "server_form", "the Enhanced Crafter UI must live in the server_form namespace");
   const textures = new Set();
   const visit = (value) => {
@@ -1158,8 +1168,8 @@ check("项目采用 PolyForm 非商业许可，产物随包附带完整许可与
 
   const requiredIntroduction = [
     "THIRD-PARTY NOTICES",
-    "More Functional block 1.4.0",
-    "More Functional block 1.4.0 is source-available software, not OSI-approved open source software.",
+    "More Functional block 1.5.0",
+    "More Functional block 1.5.0 is source-available software, not OSI-approved open source software.",
     "Commercial use is prohibited.",
     "Releases up to and including version 1.3.0 were previously published under the MIT License.",
     "The rights already granted under the MIT License for those releases and copies remain in effect.",
@@ -1347,3 +1357,4 @@ if (failed.length === 0) {
   console.error(`[placer verify] ${failed.length} of ${results.length} checks FAILED`);
   process.exitCode = 1;
 }
+

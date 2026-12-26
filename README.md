@@ -1,4 +1,4 @@
-# More Functional block 1.4.0 · 放置器、破坏器与增强型合成器
+# More Functional block 1.5.0 测试版 · 放置器、破坏器与增强型合成器
 
 <p align="center">
   <img src="packs/Placer_RP/textures/items/placer_icon.png" alt="铜制放置器" width="96">
@@ -10,7 +10,13 @@
 
 One Minecraft Bedrock add-on with three machines: Placer, Destroyer and Enhanced Crafter. The Enhanced Crafter matches 1,244 vanilla item-ID recipe records plus three add-on recipes, keeps a locked recipe as non-consumable templates, and crafts once per redstone pulse from production stock. Version 1.4.0 moves the add-on's own code and original assets to PolyForm Noncommercial 1.0.0; earlier MIT releases retain their terms.
 
-**[下载 1.4.0](https://github.com/CreationTV/More-Functional-block/releases/tag/v1.4.0)** · [历史版本](https://github.com/CreationTV/More-Functional-block/releases) · [480 种放置器投入物品](SUPPORTED_BLOCKS.txt) · [第三方说明](THIRD_PARTY_NOTICES.md) · [非商业许可证](LICENSE)
+**[上一稳定版 1.4.0](https://github.com/CreationTV/More-Functional-block/releases/tag/v1.4.0)** · [历史版本](https://github.com/CreationTV/More-Functional-block/releases) · [480 种放置器投入物品](SUPPORTED_BLOCKS.txt) · [第三方说明](THIRD_PARTY_NOTICES.md) · [非商业许可证](LICENSE)
+
+## 1.5.0 后台测试版
+
+本次更新为增强型合成器增加了原生容器交互。适用环境为 Windows BDS 1.26.51.1 和 LeviLamina 26.51.9。安装配套的 EnhancedCrafter 服务端插件并启用资源包后，待插件和脚本握手成功，再右键打开。用原生九格摆放原料，清空鼠标上的物品，再单击右侧锁图标。结果预览在图标的提示文字里。锁定期间每个有料的格子留出一件模板，漏斗只按模板补货。再次点击解锁，模板回到工作格，超过堆叠上限的部分按原逻辑退回。
+
+服务端插件未激活时保留 1.4 表单。下文有关逐格按钮、停用空格和列表的操作只适用于该模式。原生模式的锁按钮用第 19 格发送请求，模板保存在第 10 至 18 格。资源包按 19 格容器选择界面，其他附加包如果也有 19 格容器，可能套用同一布局。原生界面尚未经过真实客户端验证，旧世界升级请先用副本测试。
 
 ## V1.4.0 更新
 
@@ -31,10 +37,10 @@ One Minecraft Bedrock add-on with three machines: Placer, Destroyer and Enhanced
 
 | 世界包清单 | `pack_id` | `version` |
 | --- | --- | --- |
-| `world_behavior_packs.json` | `8f2f0f0c-6a31-4f5a-9b7e-0a6b2f5c1d01` | `[1,4,0]` |
-| `world_resource_packs.json` | `8f2f0f0c-6a31-4f5a-9b7e-0a6b2f5c1d05` | `[1,4,0]` |
+| `world_behavior_packs.json` | `8f2f0f0c-6a31-4f5a-9b7e-0a6b2f5c1d01` | `[1,5,0]` |
+| `world_resource_packs.json` | `8f2f0f0c-6a31-4f5a-9b7e-0a6b2f5c1d05` | `[1,5,0]` |
 
-这是原 Bedrock Placer 附加包的升级版。升级旧世界时先备份，沿用原包 UUID，替换两个包目录，并将两个清单里对应的版本改为 `[1,4,0]`。每个 UUID 只保留一条记录。资源包保留 `pbr` 能力声明。
+这是原 Bedrock Placer 附加包的升级版。升级旧世界时先备份，沿用原包 UUID，替换两个包目录，并将两个清单里对应的版本改为 `[1,5,0]`。每个 UUID 只保留一条记录。资源包保留 `pbr` 能力声明。
 
 ## 合成与使用
 
@@ -80,7 +86,7 @@ One Minecraft Bedrock add-on with three machines: Placer, Destroyer and Enhanced
 
 普通右键打开；需要贴着它放方块时，潜行并手持该方块右键。内置 **1,244 条原版物品 ID 配方记录**与本包 **3 条机器配方**，共 **1,247 条**。匹配只看物品 ID，带额外数据变体的配方（如带图案的旗帜、已绘制的地图、迷之炖菜及含此类原料的配方）不参与匹配，其他附加包新增的配方也不会自动导入。
 
-启用资源包时，总览是定制表单按钮，右侧为锁按钮，标题显示“增强型合成器 · 未锁定”或“增强型合成器 · 已锁定”，配方区标题为“配方格（模板｜库存）”；缺少资源包时回退为普通竖向按钮列表，锁按钮是总览第一项。手动操作按格进行：点配方格，再选择放入、取回或停用，**不是原版合成台的原生拖拽界面**；界面只作用于本附加包的增强型合成器标题，不替换默认或其他界面的菜单。锁按钮在无提示时显示“锁定配方”或“解锁并编辑”，操作提示会临时占用它的文字，位置和动作不变。
+回退至 1.4 表单并启用资源包时，总览是定制表单按钮，右侧为锁按钮，标题显示“增强型合成器 · 未锁定”或“增强型合成器 · 已锁定”，配方区标题为“配方格（模板｜库存）”；缺少资源包时回退为普通竖向按钮列表，锁按钮是总览第一项。手动操作按格进行：点配方格，再选择放入、取回或停用，**不是原版合成台的原生拖拽界面**；界面只作用于本附加包的增强型合成器标题，不替换默认或其他界面的菜单。锁按钮在无提示时显示“锁定配方”或“解锁并编辑”，操作提示会临时占用它的文字，位置和动作不变。
 
 ### 未锁定：逐格编辑
 
@@ -135,7 +141,7 @@ One Minecraft Bedrock add-on with three machines: Placer, Destroyer and Enhanced
 
 放置器仅处理[清单](SUPPORTED_BLOCKS.txt)中的物品。种植按已适配的基底和环境判断，特殊地形或其他附加包的基底可能无法识别。暂不支持台阶、门、床、装有物品的潜影盒等特殊方块。比较器暂时无法读取库存，漏斗矿车和投掷器直接注入尚未适配。高频电路中，搬运时序与原版漏斗可能有差异。
 
-增强型合成器只匹配内置配方表，带额外数据变体的配方和其他附加包的配方不支持，也不会自动导入。**比较器读取、原生拖拽界面和投掷器直接进料尚未实现；完整原版时序尚未验证。客户端显示、触屏和多人操作尚未实测。隔离服已验证漏斗均摊、木棍合成、短脉冲和重启保留模板。测试电路中，增强型合成器受电后没有点亮相邻红石灯。**
+增强型合成器只匹配内置配方表，带额外数据变体的配方和其他附加包的配方不支持，也不会自动导入。**比较器读取和投掷器直接进料尚未实现；完整原版时序尚未验证。客户端显示、触屏和多人操作尚未实测。隔离服已验证漏斗均摊、木棍合成、短脉冲和重启保留模板。测试电路中，增强型合成器受电后没有点亮相邻红石灯。**
 
 ## 从源码构建
 
@@ -163,3 +169,4 @@ npm run verify
 自 **1.4.0** 起，本项目自有代码与原创素材采用 [PolyForm Noncommercial 1.0.0 非商业许可证](LICENSE)，商业使用不在授权范围内。**1.3.0 及更早的 MIT 版本不追溯变更**，已取得的 MIT 权利继续有效。第三方材料沿用各自原许可，详见[第三方说明](THIRD_PARTY_NOTICES.md)。
 
 本项目是独立开发的 Minecraft 附加包，与 Mojang 或 Microsoft 没有隶属关系。
+

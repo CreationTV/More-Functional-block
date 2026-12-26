@@ -1,5 +1,5 @@
 THIRD-PARTY NOTICES
-More Functional block 1.4.0
+More Functional block 1.5.0
 
 This file lists the third-party software used to build, test or run the add-on,
 with the license declared by each installed package. The archive does not bundle
@@ -8,8 +8,8 @@ Bedrock Script API modules listed below.
 
 1. PROJECT LICENSE AND VERSION HISTORY
 
-More Functional block 1.4.0 is source-available software, not OSI-approved open source software.
-The original source code and original assets of version 1.4.0 are licensed under the
+More Functional block 1.5.0 is source-available software, not OSI-approved open source software.
+The original source code and original assets of version 1.5.0 are licensed under the
 PolyForm-Noncommercial-1.0.0 license. Commercial use is prohibited. Noncommercial use, modification and
 redistribution are permitted under that license. The full license text is in LICENSE.txt in
 this archive and in LICENSE at the project repository root.

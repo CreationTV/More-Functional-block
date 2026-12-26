@@ -1,0 +1,8 @@
+{
+    "name": "EnhancedCrafter",
+    "entry": "EnhancedCrafter.dll",
+    "version": "1.5.0",
+    "type": "native",
+    "platform": "server"
+}
+

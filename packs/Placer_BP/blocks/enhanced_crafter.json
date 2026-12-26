@@ -177,7 +177,7 @@
       "minecraft:block_entity": {
         "dynamic_properties": true,
         "container": {
-          "slot_count": 18
+          "slot_count": 19
         }
       },
       "minecraft:destructible_by_mining": {

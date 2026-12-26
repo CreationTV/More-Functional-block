@@ -1,5 +1,7 @@
 {
   "ui_defs": [
-    "ui/mfb_crafter_ui.json"
+    "ui/mfb_crafter_ui.json",
+    "ui/mfb_crafter_v3.json",
+    "ui/mfb_crafter_v3_route.json"
   ]
 }
